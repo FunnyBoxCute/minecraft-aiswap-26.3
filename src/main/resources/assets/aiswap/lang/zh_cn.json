@@ -1,0 +1,20 @@
+{
+  "item.aiswap.ai_selector": "AI 选择器",
+  "commands.aiswap.reroll.success": "已重新抽取随机 AI（%s）。",
+  "commands.aiswap.restrictions.added": "已将 %2$s 加入 %1$s。",
+  "commands.aiswap.restrictions.removed": "已从 %1$s 移除 %2$s。",
+  "commands.aiswap.restrictions.already_listed": "%2$s 已在 %1$s 中。",
+  "commands.aiswap.restrictions.missing": "%1$s 中没有 %2$s。",
+  "commands.aiswap.restrictions.override_set": "已保存覆盖规则 %s → %s。",
+  "commands.aiswap.restrictions.unknown_entity": "找不到实体类型 %s。",
+  "commands.aiswap.restrictions.unknown_ai": "找不到可用的 AI 来源 %s。",
+  "gamerule.aiswap.animation_redirect": "AI 骨骼动画重定向",
+  "gamerule.aiswap.animation_redirect.description": "将来源的动画骨骼自动映射到宿主模型中兼容的部件。",
+  "gamerule.aiswap.random_mode": "AI 随机替换模式",
+  "gamerule.aiswap.random_mode.description": "0 为关闭，1 为对换，2 为重洗。",
+  "gamerule.aiswap.reroll_days": "AI 自动重洗间隔",
+  "gamerule.aiswap.reroll_days.description": "按主世界昼夜时钟计算，单位为游戏日。0 为关闭。",
+  "gamerule.aiswap.include_no_ai": "无原生 AI 的实体参与抽取",
+  "gamerule.aiswap.split_items": "掉落物按物品类型抽取",
+  "gamerule.aiswap.per_entity": "每个实体独立抽取 AI"
+}

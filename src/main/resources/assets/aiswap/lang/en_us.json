@@ -1,0 +1,20 @@
+{
+  "item.aiswap.ai_selector": "AI Selector",
+  "commands.aiswap.reroll.success": "Random AI assignments rerolled (%s).",
+  "commands.aiswap.restrictions.added": "Added %2$s to %1$s.",
+  "commands.aiswap.restrictions.removed": "Removed %2$s from %1$s.",
+  "commands.aiswap.restrictions.already_listed": "%2$s is already in %1$s.",
+  "commands.aiswap.restrictions.missing": "%2$s is missing from %1$s.",
+  "commands.aiswap.restrictions.override_set": "Saved AI override %s → %s.",
+  "commands.aiswap.restrictions.unknown_entity": "Unknown entity type %s.",
+  "commands.aiswap.restrictions.unknown_ai": "Unknown AI source %s.",
+  "gamerule.aiswap.animation_redirect": "AI Bone Animation Redirection",
+  "gamerule.aiswap.animation_redirect.description": "Automatically map source animation bones to compatible parts of the host model.",
+  "gamerule.aiswap.random_mode": "Random AI Replacement Mode",
+  "gamerule.aiswap.random_mode.description": "0 disables random replacement, 1 swaps AI in pairs, and 2 draws AI independently.",
+  "gamerule.aiswap.reroll_days": "Automatic AI Reroll Interval",
+  "gamerule.aiswap.reroll_days.description": "Overworld days between automatic AI rerolls. Use 0 to disable.",
+  "gamerule.aiswap.include_no_ai": "Randomize Entities Without Native AI",
+  "gamerule.aiswap.split_items": "Draw AI Per Dropped Item Type",
+  "gamerule.aiswap.per_entity": "Draw AI Per Entity"
+}
