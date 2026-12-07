@@ -1,9 +1,11 @@
 package com.otto.djgun.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.otto.djgun.BehaviorDriver;
 import com.otto.djgun.HostMovement;
 import com.otto.djgun.HostEvents;
 import com.otto.djgun.MobDriver;
+import com.otto.djgun.RandomAggro;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -12,6 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import com.otto.djgun.TestSubject;
 import net.minecraft.world.entity.Mob;
@@ -31,7 +34,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Mob.class)
-public abstract class MobAiMixin implements TestSubject {
+public abstract class MobAiMixin implements TestSubject, RandomAggro.SaveAccess {
     @Shadow @Final protected GoalSelector goalSelector;
     @Shadow @Final protected GoalSelector targetSelector;
     @Shadow private void burnUndead() { throw new AssertionError(); }
@@ -39,6 +42,7 @@ public abstract class MobAiMixin implements TestSubject {
 
     @Unique private EntityType<?> aiswap$profile;
     @Unique private BehaviorDriver aiswap$driver;
+    @Unique private RandomAggro aiswap$randomAggro;
 
     @Override
     public EntityType<?> aiswap$current() {
@@ -49,6 +53,7 @@ public abstract class MobAiMixin implements TestSubject {
     public void aiswap$apply(EntityType<?> profile) {
         if (aiswap$profile == profile) return;
         Mob mob = (Mob) (Object) this;
+        if (aiswap$randomAggro != null) aiswap$randomAggro.clear(mob);
         if (aiswap$profile != null) HostEvents.releaseInteractions(mob);
         aiswap$releaseDriver();
         aiswap$profile = null;
@@ -96,7 +101,7 @@ public abstract class MobAiMixin implements TestSubject {
                 HostMovement.restorePrediction(mob);
                 return false;
             }
-            if (driver instanceof MobDriver && mob.is(EntityTypeTags.BURN_IN_DAYLIGHT)) burnUndead();
+            if (mob.is(EntityTypeTags.BURN_IN_DAYLIGHT)) burnUndead();
             HostMovement.syncDriverMovement(mob);
             return true;
         } catch (RuntimeException ex) {
@@ -118,6 +123,20 @@ public abstract class MobAiMixin implements TestSubject {
         HostEvents.targetChanged(mob, mob.getTargetUnchecked());
     }
 
+    @Inject(method = "serverAiStep", at = @At("HEAD"))
+    private void aiswap$applyRandomAggro(CallbackInfo callback) {
+        Mob mob = (Mob) (Object) this;
+        Entity host = MobDriver.hostFor(mob);
+        if (host != null || aiswap$profile == null) {
+            aiswap$randomAggro = RandomAggro.tick(mob, host == null ? mob : host, aiswap$randomAggro);
+        }
+    }
+
+    @Override
+    public boolean aiswap$hasTemporaryAnger() {
+        return aiswap$randomAggro != null && aiswap$randomAggro.ownsNeutralAnger((Mob) (Object) this);
+    }
+
     @Override
     public void aiswap$releaseDriver() {
         BehaviorDriver driver = aiswap$driver;
@@ -134,6 +153,11 @@ public abstract class MobAiMixin implements TestSubject {
     @Inject(method = "burnUndead", at = @At("HEAD"), cancellable = true)
     private void aiswap$useHostDaylightBurn(CallbackInfo callback) {
         if (MobDriver.hostFor((Mob) (Object) this) != null) callback.cancel();
+    }
+
+    @WrapWithCondition(method = "baseTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Mob;playAmbientSound()V"))
+    private boolean aiswap$playAmbientSound(Mob mob) {
+        return !MobDriver.mutesAmbientSounds(mob);
     }
 
     @Unique

@@ -67,15 +67,16 @@ abstract class DriverLivingStateMixin {
 
     @Inject(method = "getAttributeValue", at = @At("HEAD"), cancellable = true)
     private void aiswap$readHostAttribute(Holder<Attribute> attribute, CallbackInfoReturnable<Double> callback) {
-        Entity host = MobDriver.hostFor((LivingEntity) (Object) this);
+        LivingEntity donor = (LivingEntity) (Object) this;
+        Entity host = MobDriver.hostFor(donor);
         if (host == null) return;
 
         boolean attack = attribute.equals(Attributes.ATTACK_DAMAGE);
         if (host instanceof LivingEntity living && living.getAttributes().hasAttribute(attribute)) {
             double value = living.getAttributeValue(attribute);
-            callback.setReturnValue(attack && value == 0.0 ? 1.0 : value);
+            callback.setReturnValue(attack ? Math.max(value, MobDriver.minimumAttackDamage(donor)) : value);
         } else if (attack) {
-            callback.setReturnValue(1.0);
+            callback.setReturnValue(MobDriver.minimumAttackDamage(donor));
         }
     }
 

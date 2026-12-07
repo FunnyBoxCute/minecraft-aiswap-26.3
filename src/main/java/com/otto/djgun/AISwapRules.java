@@ -23,11 +23,18 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 final class AISwapRules {
     private static final DeferredRegister<GameRule<?>> RULES = DeferredRegister.create(Registries.GAME_RULE, AISwap.MODID);
     private static final Supplier<GameRule<Boolean>> ANIMATION_REDIRECT = registerBoolean("animation_redirect");
+    private static final Supplier<GameRule<Boolean>> MUTE_AI_AMBIENT_SOUNDS = registerBoolean("mute_ai_ambient_sounds");
+    private static final Supplier<GameRule<Integer>> MINIMUM_ATTACK_DAMAGE = registerInteger("minimum_attack_damage", 2048, 1);
+    private static final Supplier<GameRule<Boolean>> PROJECTILE_STEERING_ONLY = registerBoolean("projectile_steering_only");
+    private static final Supplier<GameRule<Integer>> PROJECTILE_AI_SECONDS = registerInteger("projectile_ai_seconds", Integer.MAX_VALUE, 5);
+    private static final Supplier<GameRule<Integer>> DROPPED_ITEM_AI_SECONDS = registerInteger("dropped_item_ai_seconds", Integer.MAX_VALUE, 5);
+    private static final Supplier<GameRule<Boolean>> SKIP_SPAWNED_OBJECT_AI = registerBoolean("skip_spawned_object_ai", true);
     private static final Supplier<GameRule<Integer>> RANDOM_MODE = registerInteger("random_mode", 2);
     private static final Supplier<GameRule<Integer>> REROLL_DAYS = registerInteger("reroll_days", Integer.MAX_VALUE);
     private static final Supplier<GameRule<Boolean>> INCLUDE_NO_AI = registerBoolean("include_no_ai");
     private static final Supplier<GameRule<Boolean>> SPLIT_ITEMS = registerBoolean("split_items");
     private static final Supplier<GameRule<Boolean>> PER_ENTITY = registerBoolean("per_entity");
+    private static final Supplier<GameRule<Integer>> RANDOM_AGGRO_CHANCE = registerInteger("random_aggro_chance", 100);
 
     enum RandomMode {
         OFF, SWAP, SHUFFLE;
@@ -54,8 +61,36 @@ final class AISwapRules {
         return ANIMATION_REDIRECT.get();
     }
 
+    static boolean muteAiAmbientSounds(GameRules rules) {
+        return rules.get(MUTE_AI_AMBIENT_SOUNDS.get());
+    }
+
+    static int minimumAttackDamage(GameRules rules) {
+        return rules.get(MINIMUM_ATTACK_DAMAGE.get());
+    }
+
+    static boolean projectileSteeringOnly(GameRules rules) {
+        return rules.get(PROJECTILE_STEERING_ONLY.get());
+    }
+
+    static int projectileAiSeconds(GameRules rules) {
+        return rules.get(PROJECTILE_AI_SECONDS.get());
+    }
+
+    static int droppedItemAiSeconds(GameRules rules) {
+        return rules.get(DROPPED_ITEM_AI_SECONDS.get());
+    }
+
+    static boolean skipSpawnedObjectAI(GameRules rules) {
+        return rules.get(SKIP_SPAWNED_OBJECT_AI.get());
+    }
+
     static RandomMode randomMode(GameRules rules) {
         return RandomMode.values()[rules.get(RANDOM_MODE.get())];
+    }
+
+    static int randomAggroChance(GameRules rules) {
+        return rules.get(RANDOM_AGGRO_CHANCE.get());
     }
 
     static int activeRerollDays(GameRules rules) {
@@ -84,32 +119,40 @@ final class AISwapRules {
         return Commands.literal("rule")
             .executes(ctx -> showRules(ctx.getSource()))
             .then(booleanCommand("animationRedirect", ANIMATION_REDIRECT))
+            .then(booleanCommand("muteAiAmbientSounds", MUTE_AI_AMBIENT_SOUNDS))
+            .then(integerCommand("minimumAttackDamage", "damage", MINIMUM_ATTACK_DAMAGE))
+            .then(booleanCommand("projectileSteeringOnly", PROJECTILE_STEERING_ONLY))
+            .then(integerCommand("projectileAiSeconds", "seconds", PROJECTILE_AI_SECONDS))
+            .then(integerCommand("droppedItemAiSeconds", "seconds", DROPPED_ITEM_AI_SECONDS))
+            .then(booleanCommand("skipSpawnedObjectAI", SKIP_SPAWNED_OBJECT_AI))
             .then(modeCommand())
             .then(Commands.literal("reroll").executes(ctx -> reroll(ctx.getSource())))
-            .then(Commands.literal("rerollDays")
-                .executes(ctx -> showRerollDays(ctx.getSource(), false))
-                .then(Commands.argument("days", REROLL_DAYS.get().argument()).executes(ctx -> {
-                    var source = ctx.getSource();
-                    var server = source.getServer();
-                    server.getGameRules().set(REROLL_DAYS.get(), IntegerArgumentType.getInteger(ctx, "days"), server);
-                    return showRerollDays(source, true);
-                })))
+            .then(integerCommand("rerollDays", "days", REROLL_DAYS))
             .then(booleanCommand("includeNoAI", INCLUDE_NO_AI))
             .then(booleanCommand("splitItems", SPLIT_ITEMS))
             .then(booleanCommand("perEntity", PER_ENTITY))
+            .then(integerCommand("randomAggroChance", "percent", RANDOM_AGGRO_CHANCE))
             .then(RandomAIRestrictions.blacklistCommand(RandomAIRestrictions.Blacklist.ENTITY))
             .then(RandomAIRestrictions.blacklistCommand(RandomAIRestrictions.Blacklist.AI))
             .then(RandomAIRestrictions.overrideCommand());
     }
 
     private static Supplier<GameRule<Boolean>> registerBoolean(String id) {
+        return registerBoolean(id, false);
+    }
+
+    private static Supplier<GameRule<Boolean>> registerBoolean(String id, boolean defaultValue) {
         return RULES.register(id, () -> new GameRule<>(GameRuleCategory.MOBS, GameRuleType.BOOL, BoolArgumentType.bool(),
-            GameRuleTypeVisitor::visitBoolean, Codec.BOOL, value -> value ? 1 : 0, false, FeatureFlagSet.of()));
+            GameRuleTypeVisitor::visitBoolean, Codec.BOOL, value -> value ? 1 : 0, defaultValue, FeatureFlagSet.of()));
     }
 
     private static Supplier<GameRule<Integer>> registerInteger(String id, int max) {
+        return registerInteger(id, max, 0);
+    }
+
+    private static Supplier<GameRule<Integer>> registerInteger(String id, int max, int defaultValue) {
         return RULES.register(id, () -> new GameRule<>(GameRuleCategory.MOBS, GameRuleType.INT, IntegerArgumentType.integer(0, max),
-            GameRuleTypeVisitor::visitInteger, Codec.intRange(0, max), value -> value, 0, FeatureFlagSet.of()));
+            GameRuleTypeVisitor::visitInteger, Codec.intRange(0, max), value -> value, defaultValue, FeatureFlagSet.of()));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> booleanCommand(String name, Supplier<GameRule<Boolean>> rule) {
@@ -120,6 +163,17 @@ final class AISwapRules {
                 var server = source.getServer();
                 server.getGameRules().set(rule.get(), BoolArgumentType.getBool(ctx, "enabled"), server);
                 return showBoolean(source, name, rule.get(), true);
+            }));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> integerCommand(String name, String argument, Supplier<GameRule<Integer>> rule) {
+        return Commands.literal(name)
+            .executes(ctx -> showInteger(ctx.getSource(), name, rule.get(), false))
+            .then(Commands.argument(argument, rule.get().argument()).executes(ctx -> {
+                var source = ctx.getSource();
+                var server = source.getServer();
+                server.getGameRules().set(rule.get(), IntegerArgumentType.getInteger(ctx, argument), server);
+                return showInteger(source, name, rule.get(), true);
             }));
     }
 
@@ -153,10 +207,17 @@ final class AISwapRules {
 
     private static int showRules(CommandSourceStack source) {
         showMode(source, false);
-        showRerollDays(source, false);
+        showInteger(source, "rerollDays", REROLL_DAYS.get(), false);
         showBoolean(source, "includeNoAI", INCLUDE_NO_AI.get(), false);
         showBoolean(source, "splitItems", SPLIT_ITEMS.get(), false);
         showBoolean(source, "perEntity", PER_ENTITY.get(), false);
+        showInteger(source, "randomAggroChance", RANDOM_AGGRO_CHANCE.get(), false);
+        showBoolean(source, "muteAiAmbientSounds", MUTE_AI_AMBIENT_SOUNDS.get(), false);
+        showInteger(source, "minimumAttackDamage", MINIMUM_ATTACK_DAMAGE.get(), false);
+        showBoolean(source, "projectileSteeringOnly", PROJECTILE_STEERING_ONLY.get(), false);
+        showInteger(source, "projectileAiSeconds", PROJECTILE_AI_SECONDS.get(), false);
+        showInteger(source, "droppedItemAiSeconds", DROPPED_ITEM_AI_SECONDS.get(), false);
+        showBoolean(source, "skipSpawnedObjectAI", SKIP_SPAWNED_OBJECT_AI.get(), false);
         return showBoolean(source, "animationRedirect", animationRedirect(), false);
     }
 
@@ -172,9 +233,9 @@ final class AISwapRules {
         return mode.ordinal();
     }
 
-    private static int showRerollDays(CommandSourceStack source, boolean changed) {
-        int days = source.getServer().getGameRules().get(REROLL_DAYS.get());
-        source.sendSuccess(() -> Component.literal("rerollDays = " + days), changed);
-        return days;
+    private static int showInteger(CommandSourceStack source, String name, GameRule<Integer> rule, boolean changed) {
+        int value = source.getServer().getGameRules().get(rule);
+        source.sendSuccess(() -> Component.literal(name + " = " + value), changed);
+        return value;
     }
 }

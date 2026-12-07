@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.core.Holder;
+import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.DamageTypeTags;
@@ -39,9 +40,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.gameevent.DynamicGameEventListener;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gameevent.GameEventListener;
+import net.minecraft.world.level.gameevent.GameEventListenerRegistry;
 import net.minecraft.world.level.gameevent.PositionSource;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.Vec3;
@@ -57,7 +58,7 @@ public final class MobDriver implements BehaviorDriver {
     private final GameRules rules;
     private final List<Item> interactionFood;
     private final List<DriverBoneState.Cue> pendingBoneCues = new ArrayList<>();
-    private final List<DynamicGameEventListener<?>> listeners = new ArrayList<>();
+    private final List<BorrowedListener> listeners = new ArrayList<>();
     private final ArrayDeque<HostHit> pendingHits = new ArrayDeque<>();
     private DamageSource relayedHit;
     private DamageSource lastHostHit;
@@ -71,6 +72,7 @@ public final class MobDriver implements BehaviorDriver {
     private boolean hadLeash;
     private boolean mirroredOwner;
     private boolean mirroredLove;
+    private double blockedDescent;
     private int cueSequence;
     private int hurtTimestamp = -1;
     private int lastAttackTimestamp = -1;
@@ -79,6 +81,23 @@ public final class MobDriver implements BehaviorDriver {
     public static Entity hostFor(Entity source) {
         MobDriver driver = ACTIVE.get();
         return driver != null && driver.donor == source ? driver.host : null;
+    }
+
+    public static boolean captureFallCollision(Entity source, double blockedDescent) {
+        MobDriver driver = ACTIVE.get();
+        if (driver == null || driver.donor != source) return false;
+        driver.blockedDescent = blockedDescent;
+        return true;
+    }
+
+    public static boolean mutesAmbientSounds(Entity source) {
+        MobDriver driver = ACTIVE.get();
+        return driver != null && driver.donor == source && AISwapRules.muteAiAmbientSounds(driver.rules);
+    }
+
+    public static double minimumAttackDamage(Entity source) {
+        MobDriver driver = ACTIVE.get();
+        return driver != null && driver.donor == source ? AISwapRules.minimumAttackDamage(driver.rules) : 0.0;
     }
 
     public static boolean isRelayingHit(Entity source, DamageSource hit) {
@@ -131,21 +150,48 @@ public final class MobDriver implements BehaviorDriver {
         ((DriverEquipment) donor).aiswap$equip(donor.getRandom(), level.getCurrentDifficultyAt(host.blockPosition()));
         donor.setCanPickUpLoot(false);
         HostInteractionState.load(host, donor);
-        donor.updateDynamicGameEventListener((listener, world) -> listeners.add(wrapListener(listener.getListener())));
+        donor.updateDynamicGameEventListener((listener, world) -> listeners.add(new BorrowedListener(listener.getListener())));
     }
 
-    private DynamicGameEventListener<GameEventListener> wrapListener(GameEventListener listener) {
-        return new DynamicGameEventListener<>(new GameEventListener() {
-            @Override public PositionSource getListenerSource() { return listener.getListenerSource(); }
-            @Override public int getListenerRadius() { return listener.getListenerRadius(); }
-            @Override public DeliveryMode getDeliveryMode() { return listener.getDeliveryMode(); }
+    private final class BorrowedListener implements GameEventListener {
+        private final GameEventListener listener;
+        private SectionPos section;
+        private GameEventListenerRegistry registry;
 
-            @Override
-            public boolean handleGameEvent(ServerLevel level, Holder<GameEvent> event, GameEvent.Context context, Vec3 position) {
-                return host.isAlive() && donor.isAlive() && context.sourceEntity() != host
-                    && withSource(() -> listener.handleGameEvent(level, event, context, position));
-            }
-        });
+        private BorrowedListener(GameEventListener listener) {
+            this.listener = listener;
+        }
+
+        @Override public PositionSource getListenerSource() { return listener.getListenerSource(); }
+        @Override public int getListenerRadius() { return listener.getListenerRadius(); }
+        @Override public DeliveryMode getDeliveryMode() { return listener.getDeliveryMode(); }
+
+        @Override
+        public boolean handleGameEvent(ServerLevel level, Holder<GameEvent> event, GameEvent.Context context, Vec3 position) {
+            return host.isAlive() && donor.isAlive() && context.sourceEntity() != host
+                && withSource(() -> listener.handleGameEvent(level, event, context, position));
+        }
+
+        private void move(ServerLevel level) {
+            var current = getListenerSource().getPosition(level).map(SectionPos::of).orElse(null);
+            if (current != null && current.equals(section)) return;
+            remove();
+            if (current == null) return;
+
+            var chunk = level.getChunkSource().getChunkNow(current.x(), current.z());
+            if (chunk == null) return;
+            registry = chunk.getListenerRegistry(current.y());
+            registry.register(this);
+            section = current;
+        }
+
+        private void remove() {
+            if (registry == null) return;
+            // Tracking can end inside ChunkHolder.updateFutures, where a chunk lookup can re-enter distance updates.
+            registry.unregister(this);
+            registry = null;
+            section = null;
+        }
     }
 
     private <T> T withSource(Supplier<T> action) {
@@ -302,9 +348,11 @@ public final class MobDriver implements BehaviorDriver {
         Vec3 start = host.position();
         donor.setPos(start);
         for (var listener : listeners) listener.move(level);
-        if (host instanceof Mob || donor.tickCount == 0) donor.setDeltaMovement(host.getDeltaMovement());
+        boolean projectileSteeringOnly = BehaviorDriver.projectileSteeringOnly(host);
+        if (!projectileSteeringOnly && (host instanceof Mob || donor.tickCount == 0)) donor.setDeltaMovement(host.getDeltaMovement());
+        double donorVerticalSpeed = donor.getDeltaMovement().y;
         donor.setOnGround(host.onGround());
-        donor.setRemainingFireTicks(host.getRemainingFireTicks());
+        blockedDescent = 0.0;
         donor.setTicksFrozen(host.getTicksFrozen());
         donor.setAirSupply(host.getAirSupply());
         donor.isInPowderSnow = host.isInPowderSnow;
@@ -332,13 +380,23 @@ public final class MobDriver implements BehaviorDriver {
         if (donor.isRemoved()) throw new IllegalStateException("AI source removed itself: " + donor.getRemovalReason());
         boolean playerControlled = host.getControllingPassenger() instanceof Player;
         if (!playerControlled && !host.isPassenger()) {
-            BehaviorDriver.move(host, donor.position().subtract(start));
+            Vec3 movement = donor.position().subtract(start);
+            if (projectileSteeringOnly && donor.getGravity() > 0 && movement.y < 0
+                && Math.abs(movement.y - donorVerticalSpeed) < 1.0E-5) {
+                // A falling donor carried over its vertical speed without steering down this tick.
+                movement = movement.horizontal();
+            }
+            if (host instanceof LivingEntity && blockedDescent > 0.0) {
+                // Replay the blocked part of the descent so the host detects its own landing.
+                movement = movement.add(0.0, -blockedDescent, 0.0);
+            }
+            BehaviorDriver.move(host, movement, projectileSteeringOnly);
             if (!(host instanceof Projectile)) {
                 host.setDeltaMovement(donor.getDeltaMovement());
-                host.setOnGround(donor.onGround());
+                if (!(host instanceof LivingEntity)) host.setOnGround(donor.onGround());
             }
         }
-        if (!playerControlled) {
+        if (!playerControlled && !projectileSteeringOnly) {
             host.setYRot(donor.getYRot());
             host.setXRot(donor.getXRot());
             host.setYHeadRot(donor.getYHeadRot());
@@ -392,6 +450,9 @@ public final class MobDriver implements BehaviorDriver {
             shot.setOwner(active.host);
             DriverCombat.projectileReleased(active.donor);
         }
+        if (!event.isCanceled() && !event.loadedFromDisk() && event.getEntity() != active.host) {
+            EntityHosts.preventSpawnLoop(active.host, event.getEntity());
+        }
     }
 
     static void entityLeaving(EntityLeaveLevelEvent event) {
@@ -411,7 +472,7 @@ public final class MobDriver implements BehaviorDriver {
     @SuppressWarnings("unchecked")
     public void close() {
         clearAnimation(host);
-        for (var listener : listeners) listener.remove((ServerLevel) donor.level());
+        for (var listener : listeners) listener.remove();
         // Each Brain's behavior list is typed for the body that constructed it.
         ((Brain<Mob>) donor.getBrain()).stopAll((ServerLevel) donor.level(), donor);
         donor.getNavigation().stop();

@@ -66,7 +66,7 @@ record HostInteractionState(ItemStack held, ItemStack carried, Optional<UUID> pl
     static void release(Entity host) {
         if (!(host.level() instanceof ServerLevel level) || !host.hasData(DATA)) return;
         HostInteractionState state = host.removeData(DATA);
-        if (!state.held.isEmpty()) host.spawnAtLocation(level, state.held);
-        if (!state.carried.isEmpty()) host.spawnAtLocation(level, state.carried);
+        if (!state.held.isEmpty()) EntityHosts.preventSpawnLoop(host, host.spawnAtLocation(level, state.held));
+        if (!state.carried.isEmpty()) EntityHosts.preventSpawnLoop(host, host.spawnAtLocation(level, state.carried));
     }
 }

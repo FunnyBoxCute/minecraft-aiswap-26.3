@@ -20,6 +20,7 @@ final class SelectorTool {
 
     static void register(IEventBus bus) {
         ATTACHMENTS.register("object_ai", () -> EntityHosts.SOURCE);
+        ATTACHMENTS.register("object_ai_started", () -> EntityHosts.AI_STARTED);
         ATTACHMENTS.register("random_ai", () -> RandomAI.SELECTION);
         ATTACHMENTS.register("driver", () -> EntityHosts.STATE);
         ATTACHMENTS.register("driver_interaction", () -> HostInteractionState.DATA);

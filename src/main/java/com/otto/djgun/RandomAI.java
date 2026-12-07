@@ -33,7 +33,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 final class RandomAI {
-    // An empty value marks an explicit manual choice, including restoring vanilla AI.
+    // An empty value opts the entity out of automatic assignment.
     // A source ID records the automatic choice even if its driver has since failed.
     static final AttachmentType<String> SELECTION = AttachmentType.builder(() -> "")
         .serialize(Codec.STRING.fieldOf("source")).build();
@@ -96,8 +96,12 @@ final class RandomAI {
         if (AISwapRules.randomMode(server.getGameRules()) == RandomMode.OFF) {
             entity.removeData(SELECTION);
         } else {
-            entity.setData(SELECTION, "");
+            suppressAutomatic(entity);
         }
+    }
+
+    static void suppressAutomatic(Entity entity) {
+        entity.setData(SELECTION, "");
     }
 
     static boolean isAutomatic(Entity entity) {
@@ -161,7 +165,7 @@ final class RandomAI {
     }
 
     private void updateEntity(Entity entity, RandomSettings settings, Assignments currentAssignments) {
-        if (!EntityHosts.selectable(entity)) return;
+        if (!EntityHosts.selectable(entity) || EntityHosts.expireAI(entity)) return;
         var recorded = entity.hasData(SELECTION) ? entity.getData(SELECTION) : null;
         var current = EntityHosts.current(entity);
         if ("".equals(recorded) || (recorded == null && current != null)) return;
