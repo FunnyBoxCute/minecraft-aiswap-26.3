@@ -1,58 +1,92 @@
 # AISwap
 
-Minecraft Java 26.3 · NeoForge 26.3.0.118 · Java 25
+[简体中文](README.zh-CN.md)
 
-创造模式的「工具与实用物品」中可找到 **AI 选择器**，也可以用 `/give @s aiswap:ai_selector` 获取。手持选择器右键实体即可打开菜单。
+AISwap lets you give Minecraft entities another mob's AI, either one at a time or through world-wide randomization.
 
-准星对准 24 格内的实体，输入 `/aiswap` 打开 AI 菜单。输入 `/aiswap nearby` 可按距离、编号和坐标选中个体。单人世界房主和有游戏管理员权限的服务器玩家可使用。
+**Requirements** · Minecraft Java Edition 26.3 · NeoForge 26.3.0.118 · Java 25
 
-菜单按注册名排序并分页。生物和非生物实体均可作宿主，玩家和多部件实体的子部件除外。掉落物、展示实体等难以直接点选的对象可从附近列表选择。AI 来源包含 90 种生物，以及四种可移植的非生物导航行为：潜影贝导弹追踪附近活体、末影之眼向要塞导航、经验球靠近玩家、三叉戟模拟忠诚回航（向原主人返回，没有主人时向设置 AI 的玩家返回）。这些导航行为控制移动；宿主自身的拾取、碰撞、引信和消失规则继续生效。悬停按钮可查看来源 ID。选择后可以直接观察行为，再次打开同一个体的菜单即可切换或恢复原生 AI。选择宿主自己的物种也会恢复原生 AI。命令按钮和手动输入共用同一条路径，例如 `/aiswap apply <目标UUID> minecraft:bat`。具有 NoAI 标记的个体需要先启用 AI。
+## Choose AI for an entity
 
-当 AI 来源是生物时，服务端用所选物种的实例运行原生 AI。宿主跟随它移动、转向和选择目标。近战出手会触发宿主能播放的攻击动画，例如装上僵尸 AI 的铁傀儡会在挥击时抬起双臂。攻击只结算一次。投射物和直接伤害会关联到可见宿主。
+- Find the **AI Selector** in the Creative inventory under **Tools & Utilities**, or use `/give @s aiswap:ai_selector`. Right-click an entity while holding the selector to open its AI menu.
+- Look at an entity within 24 blocks and run `/aiswap`, or run `/aiswap nearby` to choose from a list that shows distance, ID, and coordinates. Use the list for entities that are hard to select directly, such as dropped items and display entities.
+- Choose an AI source from the paginated list, which is sorted by registry ID. Hover over a button to see the source ID. Reopen the same entity's menu to change or restore its AI. Choosing the host's own type also restores its native AI.
+- To apply a source directly, run `/aiswap apply <entity_uuid> minecraft:bat`. To restore the host's native AI, run `/aiswap apply <entity_uuid> restore`.
 
-客户端按宿主模型展示来源的动作，包括持弓蓄力、使用物品、潜行、休息和部分物种的专属姿态。展示用的手持物独立于宿主的实际装备。守卫者蓄力时，光束从宿主连到攻击目标。缺少对应肢体的宿主会用粒子或声音表现部分动作，模组自定义动画需要相应模型支持。
+The single-player world owner and server players with game master permissions can use AISwap. Mobs and other entities can host AI, including projectiles and dropped items. Players and individual parts of multipart entities are excluded. Enable AI on mobs with the `NoAI` tag before assigning a source.
 
-默认使用动作映射。例如，装上马 AI 的绵羊会在进食时低头咀嚼，装上恶魂 AI 的山羊会在蓄力时低头。运行 `/aiswap rule animationRedirect true` 可优先使用自动骨骼映射。客户端根据模型部件的层级和名称匹配骨骼，当前动作找不到兼容骨骼时继续使用动作映射。运行 `/aiswap rule animationRedirect false` 可返回默认模式，`/aiswap rule` 可查询设置。设置随世界保存并适用于所有维度。
+## Borrowed behavior
 
-运行 `/aiswap rule muteAiAmbientSounds true` 可关闭 AI 来源平时随机发出的环境叫声。宿主的声音和 AI 动作音效（例如苦力怕的引信声）照常播放。默认 `false`，可省略参数查询。设置即时生效并随世界保存。
+For mob AI, the server runs the source mob's native AI. The host follows its movement, rotation, and targeting. Melee attacks play an animation the host supports, such as an iron golem raising its arms while using zombie AI. Attacks deal damage once. Projectiles and direct damage are attributed to the visible host.
 
-`/aiswap rule minimumAttackDamage <0–2048>` 设置借用 AI 读取的攻击伤害属性下限，默认 `1`。宿主缺少该属性时按 `0` 计算，设为 `0` 可让借用 AI 读到 `0`。省略数值可查询。设置即时生效并随世界保存。
+The client adapts actions such as drawing a bow, using items, sneaking, resting, and some mob-specific poses to the host model. With the default action mapping, a sheep using horse AI lowers its head to eat, and a goat using ghast AI lowers its head while charging. Items shown in the host's hands are visual and independent of its equipment. A charging guardian AI draws a beam from the host to its target. Some actions use particles or sounds when the host lacks the corresponding limbs. Custom mod animations require compatible model support.
 
-运行 `/aiswap rule projectileSteeringOnly true` 后，火球、凋灵之首、风弹等投射物会随 AI 逐步转向，速度大小、碰撞和反弹仍由投射物自身处理。AI 没有提供移动方向时，投射物沿当前方向继续飞。默认 `false`，此时 AI 可覆盖投射物速度。可用 `/aiswap rule projectileSteeringOnly` 查询，设置即时生效并随世界保存。
+Four non-mob sources provide movement behavior:
 
-`/aiswap rule projectileAiSeconds <秒数>` 设置投掷物（含末影之眼）的 AI 时限，`/aiswap rule droppedItemAiSeconds <秒数>` 设置掉落物的 AI 时限。两项默认均为 5 秒，设为 `0` 可关闭对应时限，省略秒数可查询。手动和自动分配的 AI 都受时限约束，从借用 AI 起按每秒 20 游戏刻计时，更换 AI 来源和重新加载区块不会重置计时。到期后实体恢复原版行为，重洗不会再次给它分配 AI，仍可手动重新分配。
-
-`/aiswap rule skipSpawnedObjectAI <true|false>` 独立控制新实体的自动分配，默认开启。开启时，投掷物或掉落物用借来的 AI 产生新的投掷物或掉落物，新实体跳过自动分配，防止反复增殖。关闭时，之后生成的实体按随机模式及其规则参与分配。两项 AI 时限均设为 `0` 时也可使用此开关。
-
-| 命令 | 随机替换规则 |
+| Source | Behavior |
 | --- | --- |
-| `/aiswap rule randomMode off` | 关闭随机替换并恢复自动分配过的实体。默认关闭。 |
-| `/aiswap rule randomMode swap` | 将 AI 来源类型随机配对，每对互换 AI。来源类型为奇数时，落单类型使用原生 AI。 |
-| `/aiswap rule randomMode shuffle` | 每种实体从全部 AI 来源中等概率抽取，可以抽到自身或与其他类型抽到同一个来源。 |
-| `/aiswap rule reroll` | 按当前模式重新抽取 AI。随机替换关闭时，直接开启重洗模式。 |
-| `/aiswap rule rerollDays <天数>` | 随机模式启用时，每隔指定游戏日数自动执行一次重洗。设为 `0` 可关闭，默认关闭。 |
-| `/aiswap rule includeNoAI <true\|false>` | 让没有可用原生 AI 的实体也参与抽取。两个随机模式都从全部 AI 来源中等概率为这些实体抽取。默认关闭。 |
-| `/aiswap rule splitItems <true\|false>` | 按物品 ID 为掉落物抽取，例如圆石和泥土各抽一次。需要开启 `includeNoAI`，默认关闭。 |
-| `/aiswap rule perEntity <true\|false>` | 每个实体按 UUID 独立抽取，两种模式都用等概率抽签。默认关闭。 |
+| `minecraft:shulker_bullet` | Tracks a nearby living entity. |
+| `minecraft:eye_of_ender` | Moves toward a stronghold. |
+| `minecraft:experience_orb` | Moves toward a nearby player. |
+| `minecraft:trident` | Mimics Loyalty by returning to the host's owner or the player who assigned the AI. For automatic assignments on an ownerless host, it can return to a nearby player. |
 
-随机分配由世界种子和重洗次数决定，存档重载后会沿用同一轮结果。规则变更和重洗会更新已加载实体，之后生成或载入的实体也会使用当前结果。手动选择 AI 优先于自动分配。在随机模式下手动恢复原生 AI 后，该实体会保留手动选择。玩家、多部件实体的子部件和带 `NoAI` 标记的生物不参与。
+These sources steer movement while the host keeps its own pickup, collision, fuse, and despawn behavior. Assignments are saved with the host, and the AI is recreated when its chunk reloads. If borrowed AI fails at runtime, nearby players see the host and source types, and the server logs the error and restores the entity's native AI.
 
-定时重洗按主世界昼夜时钟计时，一个游戏日为 24,000 刻。睡觉和向前调时间会推进计时，时钟暂停时计时也暂停。启用定时重洗、启用随机模式、修改间隔或手动重洗会重新计时。计时进度随世界保存。
+## World rules
 
-`/aiswap rule randomAggroChance <0–100>` 设置随机仇恨的百分比，例如 `/aiswap rule randomAggroChance 25`。每个能运行生物 AI 的实体按 UUID 独立抽取，重新加载后结果相同。抽中的实体会在空闲时选取 16 格内最近的可见可攻击目标，包括可攻击的玩家和其他生物。盟友和主人会被跳过。是否攻击以及采用哪种攻击方式由实体当前的 AI 决定。
+Run `/aiswap rule` to view the settings. Run a rule without its value to query it. Settings are saved with the world and apply across dimensions.
 
-随机仇恨适用于原生和借用的生物 AI，独立于随机替换模式。概率默认 `0`，设回 `0` 会解除此规则指定的目标，省略概率可查询。设置随世界保存。
+| Rule under `/aiswap rule` | Default | Behavior |
+| --- | --- | --- |
+| `animationRedirect <true\|false>` | `false` | Prefer automatic bone mapping based on model part names and hierarchy. Actions without compatible bones use the default action mapping. |
+| `muteAiAmbientSounds <true\|false>` | `false` | Mute periodic ambient sounds from the AI source. Host sounds and AI action sounds, such as a creeper's fuse, still play. |
+| `minimumAttackDamage <damage>` | `1` | Set the minimum attack damage attribute read by borrowed AI (0–2048). A missing host attribute counts as 0. |
+| `projectileSteeringOnly <true\|false>` | `false` | Let AI turn fireballs, wither skulls, wind charges, and similar projectiles while preserving their native speed, collision, and bounce behavior. The projectile keeps its current heading when the AI provides no direction. By default, AI may override its velocity. |
+| `projectileAiSeconds <seconds>` | `5` | Limit how long projectiles, including eyes of ender, can borrow AI. Use `0` to disable the limit. |
+| `droppedItemAiSeconds <seconds>` | `5` | Limit how long dropped items can borrow AI. Use `0` to disable the limit. |
+| `skipSpawnedObjectAI <true\|false>` | `true` | When borrowed AI on a projectile or dropped item spawns another projectile or dropped item, skip automatic assignment for the new entity. This can prevent repeated spawning even when both time limits are disabled. |
 
-| 命令 | 作用 |
+The time limits apply to manual and automatic assignments and count from the initial assignment at 20 game ticks per second. Changing the AI source or reloading a chunk preserves the elapsed time. After expiry, the entity returns to native behavior and skips future automatic assignments. It can still receive AI manually.
+
+## Random AI
+
+| Command | Behavior |
 | --- | --- |
-| `/aiswap rule entityBlacklist add minecraft:creeper` | 让苦力怕跳过自动替换。苦力怕的 AI 仍可分给其他实体。 |
-| `/aiswap rule aiBlacklist add minecraft:creeper` | 从自动分配中排除苦力怕 AI。苦力怕本身仍可获得其他 AI。 |
-| `/aiswap rule override set minecraft:cow minecraft:zombie` | 让牛固定使用僵尸 AI，优先于按类型、按物品和逐实体抽取。 |
+| `/aiswap rule randomMode off` | Disable random assignments and restore entities with automatically assigned AI. This is the default. |
+| `/aiswap rule randomMode swap` | Randomly pair eligible types and have each pair trade AI. An unpaired type keeps its native AI. |
+| `/aiswap rule randomMode shuffle` | Give each eligible entity type an equally likely draw from the available AI sources. A type can draw its own AI, and multiple types can draw the same source. |
+| `/aiswap rule reroll` | Draw new assignments in the current mode. Running this while randomization is off enables shuffle mode. |
+| `/aiswap rule rerollDays <days>` | Reroll automatically at the specified interval while randomization is active. Defaults to `0` (disabled). |
+| `/aiswap rule includeNoAI <true\|false>` | Include entity types without usable native AI. Both modes give these entities an equally likely draw from the available sources. Defaults to `false`. |
+| `/aiswap rule splitItems <true\|false>` | Draw separately for each dropped item ID, such as cobblestone and dirt. Requires `includeNoAI` and defaults to `false`. |
+| `/aiswap rule perEntity <true\|false>` | Draw independently for each entity UUID. Both modes give each eligible entity an equally likely draw. Defaults to `false`. |
 
-在 `/aiswap rule` 后用 `entityBlacklist remove <实体ID>`、`aiBlacklist remove <AI来源ID>` 或 `override remove <实体ID>` 移除规则。三个子命令都支持 `list`。改动会更新已加载的实体，规则随世界保存。黑名单优先于覆盖规则。覆盖规则可为没有原生 AI 的类型固定一个 AI，有可用原生 AI 的类型也可用自身作来源来保留原生 AI。关闭随机模式会停用这些自动规则。
+Random assignments are determined by the world seed and reroll count and survive save reloads. Rule changes and rerolls update loaded entities. The current assignments also apply as entities spawn or load. Manual assignments take priority, including a manual choice to restore native AI. Random assignment excludes players, individual parts of multipart entities, and mobs with the `NoAI` tag.
 
-对换模式会在其余可同时作为宿主和来源的类型间重新配对。仍能作宿主但其 AI 已被禁用的类型会从允许的 AI 池中抽取。某条覆盖规则的 AI 来源被禁用时，该宿主按其余随机规则分配，解除限制后覆盖规则重新生效。
+Scheduled rerolls use the Overworld day-night clock, with 24,000 ticks per day. Sleeping or setting the time forward advances the timer. Pausing the clock pauses the timer. Enabling scheduled rerolls or random mode, changing the interval, or rerolling manually restarts the countdown. Progress is saved with the world.
 
-AI 来源随宿主存档，区块重新加载后会重新创建运行中的 AI。遇到运行异常时，附近玩家会看到对应的物种组合，服务端日志记录异常并恢复该个体的原生 AI。
+### Blacklists and overrides
 
-用 `./gradlew build` 构建，产物在 `build/libs/`。
+| Command | Behavior |
+| --- | --- |
+| `/aiswap rule entityBlacklist add minecraft:creeper` | Exempt creepers from automatic assignment. Other entities can still receive creeper AI. |
+| `/aiswap rule aiBlacklist add minecraft:creeper` | Exclude creeper AI from automatic draws. Creepers can still receive other AI. |
+| `/aiswap rule override set minecraft:cow minecraft:zombie` | Assign zombie AI to cows before per-type, per-item, or per-entity draws. |
+
+Each of `entityBlacklist`, `aiBlacklist`, and `override` supports `list` and `remove <id>` under `/aiswap rule`. Use an entity ID for `entityBlacklist` and `override`, or an AI source ID for `aiBlacklist`. Changes update loaded entities and are saved with the world. These rules take effect while random mode is enabled.
+
+Blacklists take priority over overrides. An override can assign AI to a type without native AI or pin a type to its own native AI. Swap mode pairs the remaining types that can serve as both hosts and sources. A type whose AI is blacklisted can still draw from the allowed sources. An override with a blacklisted source falls back to the other random rules and takes effect again when the source is allowed.
+
+### Random aggression
+
+Use `/aiswap rule randomAggroChance <percent>` to set a chance between 0 and 100. Each entity that can run mob AI is sampled by UUID, so the outcome survives reloads. When idle, selected entities target the nearest visible attackable creature within 16 blocks, including eligible players and other mobs. Allies and owners are skipped. The current AI decides whether and how to attack.
+
+This rule applies to both native and borrowed mob AI and works independently of random AI assignment. The default is `0`. Setting it back to `0` clears targets assigned by this rule.
+
+## Build
+
+Run `./gradlew build` with Java 25. The mod JAR is written to `build/libs/`.
+
+## License
+
+AISwap source code is licensed under the [Mozilla Public License 2.0](LICENSE) (`MPL-2.0`). The NeoForged MDK template's MIT notice is in [TEMPLATE_LICENSE.txt](TEMPLATE_LICENSE.txt).
