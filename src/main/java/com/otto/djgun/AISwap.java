@@ -11,6 +11,10 @@ public class AISwap {
     public AISwap(IEventBus modBus) {
         AISwapRules.register(modBus);
         SelectorTool.register(modBus);
+        ChunkDiagnostics.registerReport();
+        NeoForge.EVENT_BUS.addListener(ChunkDiagnostics::starting);
+        NeoForge.EVENT_BUS.addListener(ChunkDiagnostics::tick);
+        NeoForge.EVENT_BUS.addListener(ChunkDiagnostics::stopped);
         NeoForge.EVENT_BUS.addListener(TestMenu::registerCommands);
         NeoForge.EVENT_BUS.addListener(AISwapRules::onRuleChanged);
         NeoForge.EVENT_BUS.addListener(MobDriver::entityJoining);

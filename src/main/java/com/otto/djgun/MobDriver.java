@@ -72,6 +72,7 @@ public final class MobDriver implements BehaviorDriver {
     private boolean hadLeash;
     private boolean mirroredOwner;
     private boolean mirroredLove;
+    private boolean closed;
     private double blockedDescent;
     private int cueSequence;
     private int hurtTimestamp = -1;
@@ -81,6 +82,14 @@ public final class MobDriver implements BehaviorDriver {
     public static Entity hostFor(Entity source) {
         MobDriver driver = ACTIVE.get();
         return driver != null && driver.donor == source ? driver.host : null;
+    }
+
+    static String activeDiagnostic() {
+        MobDriver driver = ACTIVE.get();
+        if (driver == null) return null;
+        return "borrowed=" + EntityType.getKey(driver.donor.getType())
+            + " host=" + EntityType.getKey(driver.host.getType()) + "#" + driver.host.getId()
+            + " hostPos=" + driver.host.blockPosition().toShortString();
     }
 
     public static boolean captureFallCollision(Entity source, double blockedDescent) {
@@ -168,7 +177,7 @@ public final class MobDriver implements BehaviorDriver {
 
         @Override
         public boolean handleGameEvent(ServerLevel level, Holder<GameEvent> event, GameEvent.Context context, Vec3 position) {
-            return host.isAlive() && donor.isAlive() && context.sourceEntity() != host
+            return !closed && host.isAlive() && donor.isAlive() && context.sourceEntity() != host
                 && withSource(() -> listener.handleGameEvent(level, event, context, position));
         }
 
@@ -469,16 +478,27 @@ public final class MobDriver implements BehaviorDriver {
         DriverPresentation.clear(host);
     }
 
-    @SuppressWarnings("unchecked")
+    @Override
     public void close() {
+        if (closed) return;
+        closed = true;
         clearAnimation(host);
         for (var listener : listeners) listener.remove();
-        // Each Brain's behavior list is typed for the body that constructed it.
-        ((Brain<Mob>) donor.getBrain()).stopAll((ServerLevel) donor.level(), donor);
-        donor.getNavigation().stop();
-        donor.stopRiding();
-        donor.ejectPassengers();
-        donor.discard();
+        if (!ChunkUpdateCleanup.defer(this)) disposeDonor();
+    }
+
+    @SuppressWarnings("unchecked")
+    void disposeDonor() {
+        var level = (ServerLevel) donor.level();
+        try {
+            // Behaviors can query blocks in stop(), including the sniffer's dig-site search.
+            if (!level.getServer().isStopped()) ((Brain<Mob>) donor.getBrain()).stopAll(level, donor);
+        } finally {
+            donor.getNavigation().stop();
+            donor.stopRiding();
+            donor.ejectPassengers();
+            donor.discard();
+        }
     }
 
     private record HostHit(DamageSource source, float damage) {}

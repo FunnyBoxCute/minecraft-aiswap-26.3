@@ -61,6 +61,7 @@ final class RandomAI {
         var rerolls = overworld.getDataStorage().computeIfAbsent(Rerolls.TYPE);
         rerolls.startInterval(AISwapRules.activeRerollDays(server.getGameRules()), overworld.getOverworldClockTime());
         forServer(server).advanceRerolls(rerolls, 1);
+        ChunkDiagnostics.rerolled(server, rerolls.count, 1, "manual");
     }
 
     static void rerollScheduleChanged(MinecraftServer server) {
@@ -126,7 +127,9 @@ final class RandomAI {
         if (intervals > 0) {
             // A time skip can cross several intervals. Only apply the final assignment.
             rerolls.intervalStart = now - Long.remainderUnsigned(elapsed, intervalTicks);
-            forServer(overworld.getServer()).advanceRerolls(rerolls, intervals);
+            var server = overworld.getServer();
+            forServer(server).advanceRerolls(rerolls, intervals);
+            ChunkDiagnostics.rerolled(server, rerolls.count, intervals, "scheduled");
         }
     }
 
@@ -160,6 +163,7 @@ final class RandomAI {
             for (var level : server.getAllLevels()) {
                 for (var entity : level.getAllEntities()) pending.add(entity);
             }
+            ChunkDiagnostics.assignmentsRefreshed(server, settings.mode().commandName(), pending.size());
         }
         for (var entity : pending) updateEntity(entity, settings, currentAssignments);
     }
