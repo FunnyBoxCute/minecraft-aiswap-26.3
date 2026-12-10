@@ -30,8 +30,8 @@ import net.minecraft.world.entity.animal.allay.Allay;
 import net.minecraft.world.entity.animal.fish.Pufferfish;
 import net.minecraft.world.entity.animal.parrot.Parrot;
 import net.minecraft.world.entity.animal.wolf.Wolf;
-import net.minecraft.world.entity.monster.MagmaCube;
-import net.minecraft.world.entity.monster.Slime;
+import net.minecraft.world.entity.monster.cubemob.AbstractCubeMob;
+import net.minecraft.world.entity.monster.cubemob.Slime;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.warden.Warden;
@@ -53,19 +53,6 @@ import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 /** Runs type-bound vanilla behavior on its own body, using the real mob as its position in the world. */
 public final class MobDriver implements BehaviorDriver {
     private static final ThreadLocal<MobDriver> ACTIVE = new ThreadLocal<>();
-    private static final java.util.Map<Entity, MobDriver> LIVE =
-        java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-
-    /** Diagnostic: donor state for the given host, or null when no driver is live. */
-    static String donorState(Entity host) {
-        MobDriver driver = LIVE.get(host);
-        if (driver == null || driver.closed) return "no live driver";
-        Mob donor = driver.donor;
-        return "donor=" + EntityType.getKey(donor.getType()) + " pos=" + donor.position()
-            + " noAi=" + donor.isNoAi() + " pathing=" + !donor.getNavigation().isDone()
-            + " onGround=" + donor.onGround() + " dy=" + donor.getDeltaMovement().y;
-    }
-
     private final Entity host;
     private final Mob donor;
     private final GameRules rules;
@@ -157,10 +144,10 @@ public final class MobDriver implements BehaviorDriver {
         donor = MobCatalog.create(type, level);
         if (donor == null) throw new IllegalArgumentException("Not a mob: " + EntityType.getKey(type));
         interactionFood = MobCatalog.foodItems(donor, level);
-        if (donor instanceof Slime slime) slime.setSize(host instanceof Slime body ? body.getSize() : 2, true);
+        if (donor instanceof Slime slime) slime.setSize(host instanceof AbstractCubeMob body ? body.getSize() : 2, true);
         donor.snapTo(host.position(), host.getYRot(), host.getXRot());
         donor.setPersistenceRequired();
-        donor.setInvulnerable(true);
+        donor.setPermanentlyInvulnerable(true);
         if (donor instanceof Warden warden) {
             // The source skips finalizeSpawn. Vanilla only refreshes a dig cooldown that already exists.
             warden.getBrain().setMemoryWithExpiry(MemoryModuleType.DIG_COOLDOWN, Unit.INSTANCE, WardenAi.DIGGING_COOLDOWN);
@@ -171,7 +158,6 @@ public final class MobDriver implements BehaviorDriver {
         }
         ((DriverEquipment) donor).aiswap$equip(donor.getRandom(), level.getCurrentDifficultyAt(host.blockPosition()));
         donor.setCanPickUpLoot(false);
-        LIVE.put(host, this);
         HostInteractionState.load(host, donor);
         donor.updateDynamicGameEventListener((listener, world) -> listeners.add(new BorrowedListener(listener.getListener())));
     }
@@ -252,7 +238,7 @@ public final class MobDriver implements BehaviorDriver {
     }
 
     boolean playerTouch(Player player) {
-        if (!(donor instanceof Slime || donor instanceof Pufferfish)) return false;
+        if (!(donor instanceof AbstractCubeMob || donor instanceof Pufferfish)) return false;
         donor.setPos(host.position());
         return withSource(() -> {
             donor.playerTouch(player);
@@ -391,9 +377,8 @@ public final class MobDriver implements BehaviorDriver {
                 donor.setAbsorptionAmount(living.getAbsorptionAmount());
             }
             syncHostInteractionState();
+            donor.commonTick();
             applyHostEvents(level);
-            // The donor is persistence-required, so Mob.checkDespawn never resets noActionTime.
-            donor.setNoActionTime(0);
             donor.tick();
             DriverCombat.flush(donor);
             finishHostInteractionState();
@@ -497,7 +482,6 @@ public final class MobDriver implements BehaviorDriver {
     public void close() {
         if (closed) return;
         closed = true;
-        LIVE.remove(host);
         clearAnimation(host);
         for (var listener : listeners) listener.remove();
         if (!ChunkUpdateCleanup.defer(this)) disposeDonor();
