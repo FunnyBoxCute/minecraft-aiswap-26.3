@@ -1,0 +1,70 @@
+// Mirror + metadata shim for building NeoForge from a network where maven.neoforged.net is blocked.
+//
+//  * maven.neoforged.net/releases   -> bmclapi2 (proxy of the same maven)
+//  * maven.neoforged.net/mojang-meta -> local-m2 (regenerated MC dependency metadata)
+//  * repo1.maven.org                -> aliyun
+//  * adds cleanroommc as a fallback for artifacts bmclapi does not proxy (e.g. neoform-runtime)
+
+def rewrite = { project, repos ->
+    def projectRepo = new File(project.rootProject.projectDir, 'local-m2').toURI().toString()
+    def mirrors = [
+        'maven.neoforged.net/releases'   : 'https://bmclapi2.bangbang93.com/maven',
+        'maven.neoforged.net/mojang-meta': projectRepo,
+        'repo1.maven.org'                : 'https://maven.aliyun.com/repository/central',
+        'repo.maven.apache.org'          : 'https://maven.aliyun.com/repository/central',
+    ]
+    repos.withType(MavenArtifactRepository).configureEach { repo ->
+        def urlText = repo.url.toString()
+        mirrors.each { host, replacement ->
+            if (urlText.contains(host)) {
+                def tail = urlText.substring(urlText.indexOf(host) + host.length())
+                def newUrl = replacement + tail
+                if (repo.url.toString() != newUrl) {
+                    println "[mirror] ${urlText} -> ${newUrl}"
+                    repo.url = newUrl
+                }
+            }
+        }
+    }
+}
+
+def addFallback = { repos ->
+    if (repos.findByName('CleanroomMC-Fallback') == null) {
+        repos.maven { m ->
+            m.name = 'CleanroomMC-Fallback'
+            m.url = 'https://maven.cleanroommc.com'
+        }
+    }
+}
+
+gradle.beforeProject { project ->
+    rewrite(project, project.repositories)
+
+    def mcVersion = project.findProperty('minecraft_version')
+    if (mcVersion != null) {
+        def pomFile = new File(project.rootProject.projectDir,
+            "local-m2/net/neoforged/minecraft-dependencies/${mcVersion}/minecraft-dependencies-${mcVersion}.pom")
+        if (pomFile.exists()) {
+            // Groovy 4 (Gradle 9) does not ship XmlSlurper, so read the generated POM with a regex.
+            def coords = (pomFile.text =~ /<dependency>\s*<groupId>([^<]+)<\/groupId>\s*<artifactId>([^<]+)<\/artifactId>\s*<version>([^<]+)<\/version>\s*<\/dependency>/)
+                .collect { m -> "${m[1].trim()}:${m[2].trim()}:${m[3].trim()}".toString() }
+            project.configurations.configureEach { conf ->
+                def name = conf.name.toLowerCase()
+                // Only the two classpath configurations need MC's library coordinates. Touching the
+                // NFRT tool configuration itself replaces its executable jar and breaks the javaexec.
+                if (!name.startsWith('neoformruntimedependencies')) return
+                if (name.contains('sources')) return
+                conf.exclude group: 'net.neoforged', module: 'minecraft-dependencies'
+                coords.each { gav ->
+                    def p = gav.split(':')
+                    conf.dependencies.add(project.dependencies.create("${p[0]}:${p[1]}:${p[2]}"))
+                }
+            }
+        }
+    }
+
+    project.afterEvaluate {
+        rewrite(project, project.repositories)
+        addFallback(project.repositories)
+    }
+}

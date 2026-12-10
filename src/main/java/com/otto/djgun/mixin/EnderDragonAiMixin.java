@@ -1,6 +1,5 @@
 package com.otto.djgun.mixin;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -42,12 +41,6 @@ abstract class EnderDragonAiMixin {
     private @Nullable Vec3 aiswap$nativeFlyTarget(DragonPhaseInstance phase, Operation<Vec3> original,
                                                  @Share("borrowedAi") LocalBooleanRef borrowedAi) {
         return borrowedAi.get() ? null : original.call(phase);
-    }
-
-    @ModifyExpressionValue(method = "aiStep", at = @At(value = "INVOKE",
-        target = "Lnet/minecraft/world/entity/boss/enderdragon/EnderDragon;wasHurtRecently()Z"))
-    private boolean aiswap$skipNativeContactAttacks(boolean hurtRecently, @Share("borrowedAi") LocalBooleanRef borrowedAi) {
-        return hurtRecently || borrowedAi.get();
     }
 
     @WrapOperation(method = "aiStep", at = @At(value = "INVOKE",
